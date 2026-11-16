@@ -40,6 +40,14 @@
           <div id="score-text" class="score-digits">000000</div>
         </div>
 
+        <div id="combo-panel" class="hud-panel combo-panel">
+          <div class="panel-label">ADRENALINA // COMBO</div>
+          <div id="combo-text" class="combo-digits">COMBO x1.0</div>
+          <div class="bar-container micro">
+            <div id="combo-bar" class="combo-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
         <div class="hud-panel level-panel">
           <div class="panel-label">MISIÓN / SECTOR</div>
           <div id="level-text" class="sector-digits">NIVEL 1 - TRINCHERAS</div>
@@ -57,6 +65,20 @@
           </div>
           <div id="weapon-slots" class="weapon-slots-grid">
             <!-- Ranuras 1 a 5 generadas por JS -->
+          </div>
+        </div>
+
+        <div class="hud-panel grenade-panel">
+          <div class="weapon-header">
+            <span class="weapon-title">[G / R-CLICK] PULSO EMP</span>
+            <span id="grenade-count" class="ammo-digits">3 / 5</span>
+          </div>
+          <div id="grenade-icons" class="grenade-icons-row">
+            <span class="emp-node active">⚡</span>
+            <span class="emp-node active">⚡</span>
+            <span class="emp-node active">⚡</span>
+            <span class="emp-node">⚡</span>
+            <span class="emp-node">⚡</span>
           </div>
         </div>
 
@@ -123,6 +145,10 @@
           <div class="control-card">
             <span class="key-badge">CLIC IZQUIERDO</span>
             <p>Disparo Principal</p>
+          </div>
+          <div class="control-card">
+            <span class="key-badge">G / CLIC DERECHO</span>
+            <p>Granada de Pulso EMP (Rompe Escudos & Desactiva Drones)</p>
           </div>
           <div class="control-card">
             <span class="key-badge">R</span>
@@ -239,7 +265,7 @@
         <p>Arquitectura de Software y Código Completo sin Mocks.</p>
         <p>Motor gráfico: Canvas HTML5 60 FPS Procedural.</p>
         <p>Audio: Web Audio API Sintetizado en tiempo real.</p>
-        <p>Backend: Node.js + Express + Persistencia JSON Atómica.</p>
+        <p>Backend: Node.js + Express + Base de Datos SQLite Real (scores.db).</p>
         <button id="btn-back-credits" class="btn-tech">VOLVER</button>
       </div>
     </div>
@@ -247,6 +273,6 @@
   </div>
 
   <!-- Carga del juego mediante módulos ES nativos -->
-  <script type="module" src="js/main.js?v=6"></script>
+  <script type="module" src="js/main.js?v=8"></script>
 </body>
 </html>

@@ -407,6 +407,67 @@ body {
   letter-spacing: 1px;
 }
 
+.combo-panel {
+  min-width: 140px;
+  border-color: rgba(255, 170, 0, 0.4);
+}
+
+.combo-digits {
+  font-family: var(--font-tech);
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffaa00;
+  text-shadow: 0 0 10px rgba(255, 170, 0, 0.6);
+  letter-spacing: 1px;
+}
+
+.combo-digits.tier-max {
+  color: #ff0055;
+  text-shadow: 0 0 12px #ff0055;
+  animation: pulseCombo 0.4s infinite alternate;
+}
+
+@keyframes pulseCombo {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.08); }
+}
+
+.bar-container.micro {
+  height: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.combo-fill {
+  height: 100%;
+  background: #ffaa00;
+  box-shadow: 0 0 6px #ffaa00;
+  transition: width 0.08s linear;
+}
+
+.grenade-panel {
+  min-width: 175px;
+}
+
+.grenade-icons-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.emp-node {
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.2);
+  transition: all 0.2s;
+}
+
+.emp-node.active {
+  color: var(--cyan-neon);
+  text-shadow: 0 0 8px var(--cyan-neon);
+}
+
 .weapon-panel {
   min-width: 260px;
 }

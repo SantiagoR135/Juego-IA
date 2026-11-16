@@ -448,3 +448,93 @@ export class WeaponManager {
     this.updateHUD();
   }
 }
+
+// =========================================================================
+// ARMA SECUNDARIA TÁCTICA: GRANADA DE PULSO EMP (BALÍSTICA PARABÓLICA)
+// =========================================================================
+export class EMPGrenade {
+  constructor(x, y, vx, vy) {
+    this.x = x;
+    this.y = y;
+    this.vx = vx;
+    this.vy = vy;
+    this.radius = 6;
+    this.rotation = 0;
+    this.fuse = 1.35; // Tiempo de espoleta
+    this.isDetonated = false;
+    this.blastRadius = 190;
+    this.damage = 85;
+  }
+
+  update(dt, platforms, enemies, onDetonate) {
+    if (this.isDetonated) return;
+
+    // Físicas parabólicas con aceleración gravitacional
+    this.vy += 1200 * dt;
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.rotation += this.vx * 0.015;
+    this.fuse -= dt;
+
+    // Rebote dinámico contra plataformas sólidas
+    if (platforms) {
+      for (const plat of platforms) {
+        if (plat.type === 'hazard') continue;
+        if (
+          this.x + this.radius > plat.x &&
+          this.x - this.radius < plat.x + plat.w &&
+          this.y + this.radius > plat.y &&
+          this.y - this.radius < plat.y + plat.h
+        ) {
+          if (this.vy > 0 && this.y - this.radius < plat.y + 12) {
+            this.y = plat.y - this.radius;
+            this.vy = -this.vy * 0.45;
+            this.vx *= 0.72;
+          } else {
+            this.vx = -this.vx * 0.5;
+          }
+        }
+      }
+    }
+
+    // Detonación instantánea al impactar cualquier enemigo vivo
+    if (enemies) {
+      for (const enemy of enemies) {
+        if (enemy.isDead) continue;
+        const dist = Math.hypot((enemy.x + enemy.w / 2) - this.x, (enemy.y + enemy.h / 2) - this.y);
+        if (dist < enemy.w / 2 + this.radius + 8) {
+          this.fuse = 0;
+          break;
+        }
+      }
+    }
+
+    if (this.fuse <= 0) {
+      this.isDetonated = true;
+      if (onDetonate) onDetonate(this);
+    }
+  }
+
+  draw(ctx) {
+    if (this.isDetonated) return;
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.rotation);
+
+    // Carcasa cilíndrica blindada
+    ctx.fillStyle = '#0a1017';
+    ctx.fillRect(-7, -4, 14, 8);
+    ctx.strokeStyle = '#00f0ff';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-7, -4, 14, 8);
+
+    // Núcleo de plasma EMP estroboscópico
+    const isLit = Math.floor(Date.now() / 90) % 2 === 0;
+    ctx.fillStyle = isLit ? '#ffffff' : '#00f0ff';
+    ctx.shadowColor = '#00f0ff';
+    ctx.shadowBlur = 10;
+    ctx.fillRect(-2, -2, 4, 4);
+
+    ctx.restore();
+  }
+}

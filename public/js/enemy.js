@@ -41,10 +41,24 @@ export class Enemy {
     this.isBoss = config.isBoss || ['boss', 'apex', 'mech'].includes(this.type);
     this.bossPhase = 1;
     this.bossActionTimer = 2.5;
+
+    // Escudos de energía y sistema de aturdimiento EMP
+    this.shield = (this.type === 'heavy' || this.isBoss) ? (this.isBoss ? 200 : 90) : 0;
+    this.maxShield = this.shield;
+    this.empStunTimer = 0;
   }
 
   update(dt, player, platforms, projectiles, particleSystem) {
     if (this.isDead) return;
+
+    // Estado inhabilitado por Pulso Electromagnético EMP
+    if (this.empStunTimer > 0) {
+      this.empStunTimer -= dt;
+      if (particleSystem && Math.random() < 0.25) {
+        particleSystem.createHitSparks(this.x + Math.random() * this.w, this.y + Math.random() * this.h, Math.PI / 2, '#00f0ff', 2);
+      }
+      return; // Completamente inmovilizado y sin disparar
+    }
 
     if (this.fireCooldown > 0) {
       this.fireCooldown -= dt;
@@ -370,11 +384,38 @@ export class Enemy {
     sound.playShootStandard();
   }
 
-  takeDamage(amount, particleSystem) {
-    this.health -= amount;
-    if (particleSystem) {
-      particleSystem.createHitSparks(this.x + this.w / 2, this.y + this.h / 2, Math.PI / 2, '#ff1a40', 6);
-      particleSystem.addFloatingText(this.x + this.w / 2, this.y - 10, `-${amount}`, '#ffaa00');
+  takeDamage(amount, particleSystem, isEMP = false) {
+    if (this.isDead) return;
+
+    if (isEMP) {
+      if (this.shield > 0) {
+        this.shield = 0;
+        if (particleSystem) {
+          particleSystem.addFloatingText(this.x + this.w / 2, this.y - 25, '¡ESCUDO DESTRUIDO!', '#00f0ff');
+        }
+      }
+      this.empStunTimer = 3.5;
+      this.health -= amount;
+      if (particleSystem) {
+        particleSystem.createHitSparks(this.x + this.w / 2, this.y + this.h / 2, Math.PI / 2, '#00f0ff', 12);
+        particleSystem.addFloatingText(this.x + this.w / 2, this.y - 12, `EMP -${amount}`, '#00f0ff');
+      }
+    } else if (this.shield > 0) {
+      this.shield -= amount;
+      if (particleSystem) {
+        particleSystem.createHitSparks(this.x + this.w / 2, this.y + this.h / 2, Math.PI / 2, '#00f0ff', 6);
+        particleSystem.addFloatingText(this.x + this.w / 2, this.y - 12, `ESCUDO -${amount}`, '#00f0ff');
+      }
+      if (this.shield < 0) {
+        this.health += this.shield;
+        this.shield = 0;
+      }
+    } else {
+      this.health -= amount;
+      if (particleSystem) {
+        particleSystem.createHitSparks(this.x + this.w / 2, this.y + this.h / 2, Math.PI / 2, '#ff1a40', 6);
+        particleSystem.addFloatingText(this.x + this.w / 2, this.y - 10, `-${amount}`, '#ffaa00');
+      }
     }
 
     if (this.health <= 0) {
@@ -398,12 +439,45 @@ export class Enemy {
 
     spriteRenderer.drawEnemy(ctx, this);
 
+    // Escudo de energía visual activo (burbuja elíptica)
+    if (this.shield > 0) {
+      const pulse = (Math.sin(Date.now() / 120) + 1) / 2;
+      ctx.save();
+      ctx.strokeStyle = `rgba(0, 240, 255, ${0.45 + pulse * 0.35})`;
+      ctx.shadowColor = '#00f0ff';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(this.x + this.w / 2, this.y + this.h / 2, this.w * 0.8, this.h * 0.65, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Barra de escudo cian
+      const barY = this.y - (this.isBoss ? 20 : 16);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+      ctx.fillRect(this.x, barY, this.w, 3);
+      ctx.fillStyle = '#00f0ff';
+      ctx.fillRect(this.x, barY, (this.shield / this.maxShield) * this.w, 3);
+      ctx.restore();
+    }
+
+    // Indicador visual de Aturdimiento EMP
+    if (this.empStunTimer > 0) {
+      ctx.save();
+      ctx.fillStyle = '#00f0ff';
+      ctx.shadowColor = '#00f0ff';
+      ctx.shadowBlur = 8;
+      ctx.font = 'bold 9px "Share Tech Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚡ EMP DESACTIVADO ⚡', this.x + this.w / 2, this.y - (this.shield > 0 ? 24 : 14));
+      ctx.restore();
+    }
+
     // Barra de vida superior para enemigos estándar
     if (!this.isBoss && this.health < this.maxHealth) {
       const barW = this.w;
       const barH = 4;
       const barX = this.x;
-      const barY = this.y - 10;
+      const barY = this.y - 8;
       ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
       ctx.fillRect(barX, barY, barW, barH);
       ctx.fillStyle = '#ff1a40';
@@ -564,7 +638,7 @@ export class EnemyManager {
       enemy.update(dt, player, platforms, projectiles, particleSystem);
 
       if (enemy.isDead) {
-        if (onScoreEarned) onScoreEarned(enemy.scoreValue);
+        if (onScoreEarned) onScoreEarned(enemy.scoreValue, enemy);
         this.enemies.splice(i, 1);
       }
     }

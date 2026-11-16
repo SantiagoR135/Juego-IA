@@ -220,6 +220,56 @@ export class ParticleSystem {
     }
   }
 
+  // Onda de choque electromagnética y chispas de ionización EMP
+  createEMPBlast(x, y, maxRadius = 190) {
+    // 1. Anillo de onda expansiva electrostática
+    this.particles.push({
+      x, y,
+      radius: 10,
+      maxRadius,
+      life: 0.4,
+      maxLife: 0.4,
+      update(dt) {
+        this.life -= dt;
+        const progress = 1 - Math.max(0, this.life / this.maxLife);
+        this.radius = 10 + (this.maxRadius - 10) * Math.sin(progress * Math.PI * 0.5);
+      },
+      draw(ctx) {
+        if (this.life <= 0) return;
+        const alpha = Math.max(0, this.life / this.maxLife);
+        ctx.save();
+        ctx.strokeStyle = `rgba(0, 240, 255, ${alpha * 0.9})`;
+        ctx.shadowColor = '#00f0ff';
+        ctx.shadowBlur = 16;
+        ctx.lineWidth = 3.5 * alpha;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(189, 0, 255, ${alpha * 0.6})`;
+        ctx.shadowColor = '#bd00ff';
+        ctx.shadowBlur = 10;
+        ctx.lineWidth = 2 * alpha;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius * 0.75, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    });
+
+    // 2. Chispas de descarga voltaica radiales
+    for (let i = 0; i < 36; i++) {
+      const angle = (i / 36) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      const speed = 200 + Math.random() * 320;
+      const vx = Math.cos(angle) * speed;
+      const vy = Math.sin(angle) * speed;
+      const size = 2 + Math.random() * 3;
+      const life = 0.3 + Math.random() * 0.3;
+      const color = Math.random() > 0.35 ? '#00f0ff' : '#ffffff';
+      this.particles.push(new Particle(x, y, vx, vy, color, size, life, 1, 'spark'));
+    }
+  }
+
   clear() {
     this.particles = [];
     this.floatingTexts = [];

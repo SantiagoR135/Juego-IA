@@ -1,135 +1,189 @@
 const express = require('express');
 const cors = require('cors');
-const fs = require('fs').promises;
+const fs = require('fs');
 const path = require('path');
+const { DatabaseSync } = require('node:sqlite');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const SCORES_FILE = path.join(__dirname, 'data', 'scores.json');
+const DATA_DIR = path.join(__dirname, 'data');
+const DB_FILE = path.join(DATA_DIR, 'scores.db');
+const LEGACY_SCORES_FILE = path.join(DATA_DIR, 'scores.json');
 
 // Middlewares
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Asegurar existencia del directorio data y archivo scores.json
-async function ensureScoresFile() {
+// Inicialización de Base de Datos Real SQLite (Cero Mocks)
+let db;
+
+function initDatabase() {
   try {
-    const dataDir = path.join(__dirname, 'data');
-    await fs.mkdir(dataDir, { recursive: true });
-    try {
-      await fs.access(SCORES_FILE);
-    } catch {
-      await fs.writeFile(SCORES_FILE, JSON.stringify([], null, 2), 'utf-8');
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-  } catch (error) {
-    console.error('Error inicializando almacenamiento de scores:', error);
+
+    db = new DatabaseSync(DB_FILE);
+
+    // Creación de tabla y optimización de índices para rankings
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS scores (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        level INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_scores_ranking ON scores (score DESC, id ASC);
+    `);
+
+    // Migración / Sembrado inicial si la tabla está vacía y existe scores.json
+    const countStmt = db.prepare('SELECT COUNT(*) as count FROM scores');
+    const rowCount = countStmt.get().count;
+
+    if (rowCount === 0 && fs.existsSync(LEGACY_SCORES_FILE)) {
+      try {
+        const rawLegacy = fs.readFileSync(LEGACY_SCORES_FILE, 'utf-8');
+        const legacyScores = JSON.parse(rawLegacy);
+        if (Array.isArray(legacyScores) && legacyScores.length > 0) {
+          const insertStmt = db.prepare('INSERT INTO scores (name, score, level, created_at) VALUES (?, ?, ?, ?)');
+          for (const item of legacyScores) {
+            insertStmt.run(
+              item.name || 'ANON_SOLDIER',
+              parseInt(item.score, 10) || 0,
+              parseInt(item.level, 10) || 1,
+              item.date || new Date().toISOString()
+            );
+          }
+          console.log(`[Database SQLite] Migrados ${legacyScores.length} récords históricos a scores.db.`);
+        }
+      } catch (migrateErr) {
+        console.warn('[Database SQLite] Advertencia en migración inicial:', migrateErr.message);
+      }
+    }
+
+    console.log(`[Database SQLite] Conexión establecida exitosamente en ${DB_FILE}`);
+  } catch (err) {
+    console.error('[Database SQLite] Error crítico inicializando base de datos:', err);
+    throw err;
   }
 }
 
-// Rutas de API
+// =========================================================================
+// RUTAS DE LA API RESTful
+// =========================================================================
 
-// GET /api/scores - Obtener Top 10 puntuaciones
-app.get('/api/scores', async (req, res) => {
+// GET /api/scores - Obtener Top 10 puntuaciones reales desde la Base de Datos
+app.get('/api/scores', (req, res) => {
   try {
-    await ensureScoresFile();
-    const rawData = await fs.readFile(SCORES_FILE, 'utf-8');
-    let scores = [];
-    try {
-      scores = JSON.parse(rawData);
-    } catch (parseErr) {
-      scores = [];
-    }
-
-    // Ordenar de mayor a menor y tomar el top 10
-    scores.sort((a, b) => b.score - a.score);
-    const topScores = scores.slice(0, 10);
+    const queryStmt = db.prepare(`
+      SELECT id, name, score, level, created_at AS date 
+      FROM scores 
+      ORDER BY score DESC, id ASC 
+      LIMIT 10
+    `);
+    const topScores = queryStmt.all();
 
     return res.status(200).json({
       success: true,
       data: topScores
     });
   } catch (error) {
-    console.error('Error al leer puntuaciones:', error);
+    console.error('Error al consultar puntuaciones en SQLite:', error);
     return res.status(500).json({
       success: false,
-      error: 'Error interno del servidor al obtener las puntuaciones'
+      error: 'Error interno del servidor al consultar la base de datos de récords.'
     });
   }
 });
 
-// POST /api/scores - Guardar nueva puntuación con validación estricta
-app.post('/api/scores', async (req, res) => {
+// POST /api/scores - Guardar nueva puntuación en la Base de Datos con validación estricta
+app.post('/api/scores', (req, res) => {
   try {
     const { name, score, level } = req.body;
 
-    // Validaciones
+    // Validaciones estrictas de entrada
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
       return res.status(400).json({
         success: false,
-        error: 'El nombre del jugador es requerido y debe ser una cadena válida.'
+        error: 'El nombre del agente es obligatorio y no puede estar vacío.'
       });
     }
 
-    const sanitizedName = name.trim().toUpperCase().slice(0, 15);
+    const sanitizedName = name.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 15);
+    if (sanitizedName.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'El nombre contiene caracteres inválidos. Utilice letras, números o guiones.'
+      });
+    }
 
     const parsedScore = parseInt(score, 10);
     if (isNaN(parsedScore) || parsedScore < 0) {
       return res.status(400).json({
         success: false,
-        error: 'El puntaje debe ser un número entero no negativo.'
+        error: 'La puntuación debe ser un número entero válido mayor o igual a 0.'
       });
     }
 
     const parsedLevel = parseInt(level, 10);
-    if (isNaN(parsedLevel) || parsedLevel < 1) {
+    if (isNaN(parsedLevel) || parsedLevel < 1 || parsedLevel > 4) {
       return res.status(400).json({
         success: false,
-        error: 'El nivel alcanzado debe ser un número entero positivo mayor a 0.'
+        error: 'El sector militar alcanzado debe estar entre 1 y 4.'
       });
     }
 
-    await ensureScoresFile();
-    const rawData = await fs.readFile(SCORES_FILE, 'utf-8');
-    let scores = [];
-    try {
-      scores = JSON.parse(rawData);
-    } catch (e) {
-      scores = [];
-    }
+    const createdAt = new Date().toISOString();
 
-    const newScoreEntry = {
+    // Inserción en Base de Datos Real SQLite
+    const insertStmt = db.prepare(`
+      INSERT INTO scores (name, score, level, created_at) 
+      VALUES (?, ?, ?, ?)
+    `);
+    const info = insertStmt.run(sanitizedName, parsedScore, parsedLevel, createdAt);
+
+    // Calcular posición real en el ranking mundial
+    const rankStmt = db.prepare('SELECT COUNT(*) as rank FROM scores WHERE score > ?');
+    const rank = (rankStmt.get(parsedScore).rank || 0) + 1;
+
+    const newRecord = {
+      id: Number(info.lastInsertRowid),
       name: sanitizedName,
       score: parsedScore,
       level: parsedLevel,
-      date: new Date().toISOString()
+      date: createdAt,
+      rank: rank
     };
 
-    scores.push(newScoreEntry);
-
-    // Guardar ordenado y limitar a los mejores 100 récords históricos
-    scores.sort((a, b) => b.score - a.score);
-    scores = scores.slice(0, 100);
-
-    await fs.writeFile(SCORES_FILE, JSON.stringify(scores, null, 2), 'utf-8');
+    console.log(`[Database SQLite] Nuevo récord registrado: ${sanitizedName} - ${parsedScore} pts (Rango #${rank})`);
 
     return res.status(201).json({
       success: true,
-      message: 'Puntuación registrada exitosamente',
-      data: newScoreEntry
+      message: 'Puntuación guardada exitosamente en la base de datos.',
+      data: newRecord,
+      rank: rank
     });
   } catch (error) {
-    console.error('Error al guardar puntuación:', error);
+    console.error('Error al insertar puntuación en SQLite:', error);
     return res.status(500).json({
       success: false,
-      error: 'Error interno del servidor al guardar la puntuación'
+      error: 'Error interno del servidor al persistir el récord en la base de datos.'
     });
   }
 });
 
-// Servidor escuchando
-ensureScoresFile().then(() => {
+// Inicializar BD y levantar servidor
+try {
+  initDatabase();
   app.listen(PORT, () => {
-    console.log(`[Cyber Commando 2D Server] Ejecutándose en http://localhost:${PORT}`);
+    console.log(`=======================================================`);
+    console.log(`[Cyber Commando 2D Server] Operativo en http://localhost:${PORT}`);
+    console.log(`[Motor de Base de Datos] SQLite Real conectado (data/scores.db)`);
+    console.log(`=======================================================`);
   });
-});
+} catch (startupErr) {
+  console.error('Fallo fatal al iniciar el servidor:', startupErr);
+  process.exit(1);
+}

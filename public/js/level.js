@@ -37,6 +37,13 @@ export class Platform {
     const time = Date.now();
 
     ctx.save();
+
+    // 1. Sombra de profundidad / Oclusión ambiental para despegar la plataforma del fondo realista
+    if (this.type !== 'hazard' && !this.isGround) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx.fillRect(this.x - 2, this.y + 4, this.w + 4, this.h + 8);
+    }
+
     if (this.type === 'hazard') {
       this.drawHazard(ctx, time);
     } else if (this.type === 'oneway') {
@@ -49,7 +56,70 @@ export class Platform {
         this.drawElevatedSolid(ctx, time);
       }
     }
+
+    // 2. Acabado de visibilidad y affordance superior (borde iluminado de pisada y cantoneras)
+    if (this.type !== 'hazard') {
+      this.drawEdgeHighlights(ctx, time);
+    }
+
     ctx.restore();
+  }
+
+  // =========================================================================
+  // HIGHLIGHTS Y CANTONERAS DE ALTO CONTRASTE (AFFORDANCE DE SALTO)
+  // =========================================================================
+  drawEdgeHighlights(ctx, time) {
+    const { x, y, w, h } = this;
+
+    let lipColor = '#b5c8db';
+    let cornerColor = this.themeColor;
+    let coreGlow = '#00f0ff';
+
+    if (this.sector === 1) {
+      lipColor = '#c2d4e8';
+      cornerColor = '#00f0ff';
+      coreGlow = '#e0f7ff';
+    } else if (this.sector === 2) {
+      lipColor = '#e6b8ff';
+      cornerColor = '#bd00ff';
+      coreGlow = '#ffcbf8';
+    } else if (this.sector === 3) {
+      lipColor = '#9effca';
+      cornerColor = '#00ff77';
+      coreGlow = '#d2ffe8';
+    } else {
+      lipColor = '#ffa68d';
+      cornerColor = '#ff1a40';
+      coreGlow = '#ffe0db';
+    }
+
+    // Línea de borde de pisada superior (Top Tread Rim) de alto contraste
+    ctx.fillStyle = lipColor;
+    ctx.fillRect(x, y, w, 2);
+
+    // Núcleo brillante central de 1px
+    ctx.fillStyle = coreGlow;
+    ctx.fillRect(x + 2, y, w - 4, 1);
+
+    // Si es plataforma suspendida (no el suelo continuo), cantoneras de seguridad en los bordes
+    if (!this.isGround) {
+      // Cantonera izquierda y derecha de alto contraste
+      ctx.fillStyle = cornerColor;
+      ctx.fillRect(x, y, 4, Math.min(8, h));
+      ctx.fillRect(x + w - 4, y, 4, Math.min(8, h));
+
+      // Marcador de advertencia reflectante
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x + 1, y + 1, 2, 2);
+      ctx.fillRect(x + w - 3, y + 1, 2, 2);
+
+      // Si es pasarela oneway, añadir pequeñas balizas guía
+      if (this.type === 'oneway') {
+        const pulse = (Math.sin(time / 180) + 1) / 2;
+        ctx.fillStyle = pulse > 0.5 ? '#ffffff' : cornerColor;
+        ctx.fillRect(x + w / 2 - 2, y, 4, 2);
+      }
+    }
   }
 
   // =========================================================================
@@ -1230,9 +1300,12 @@ export class TacticalMap {
           weaponManager.addAmmo(3, 24);
           weaponManager.addAmmo(4, 10);
           weaponManager.addAmmo(5, 4);
+          if (player.addGrenades) {
+            player.addGrenades(2);
+          }
           if (particleSystem) {
             particleSystem.createHitSparks(pickup.x + pickup.w / 2, pickup.y + pickup.h / 2, -Math.PI / 2, '#ffaa00', 8);
-            particleSystem.addFloatingText(pickup.x, pickup.y - 20, `+MUNICIÓN PESADA`, '#ffaa00');
+            particleSystem.addFloatingText(pickup.x, pickup.y - 20, `+MUNICIÓN & 2 GRANADAS EMP`, '#00f0ff');
           }
         } else if (pickup.type === 'weapon') {
           // Desbloquear arma táctica

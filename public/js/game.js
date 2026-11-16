@@ -3,12 +3,12 @@
  * Administra el ciclo de vida, estados del juego, inputs, físicas, colisiones de combate y persistencia API.
  */
 
-import { sound } from './audio.js?v=6';
-import { Player } from './player.js?v=6';
-import { WeaponManager } from './weapons.js?v=6';
-import { TacticalMap } from './level.js?v=6';
-import { EnemyManager } from './enemy.js?v=6';
-import { ParticleSystem } from './particles.js?v=6';
+import { sound } from './audio.js?v=7';
+import { Player } from './player.js?v=7';
+import { WeaponManager, EMPGrenade } from './weapons.js?v=7';
+import { TacticalMap } from './level.js?v=7';
+import { EnemyManager } from './enemy.js?v=7';
+import { ParticleSystem } from './particles.js?v=7';
 
 export const GameState = {
   MENU: 'MENU',
@@ -66,6 +66,20 @@ export class GameEngine {
     this.player = new Player(100, 500);
     this.enemyManager = new EnemyManager();
 
+    // Sistema de Adrenalina y Multiplicador de Combo
+    this.comboCount = 0;
+    this.comboMultiplier = 1.0;
+    this.comboTimer = 0;
+    this.comboMaxDuration = 3.8;
+    this.player.onDamageTaken = () => this.resetCombo();
+
+    // Arsenal Secundario: Granadas de Pulso EMP
+    this.empGrenades = [];
+
+    // Screen Shake táctico para impacto visceral
+    this.shakeDuration = 0;
+    this.shakeIntensity = 0;
+
     // Carga de Fondos Pixel Art 16-Bit Realistas de cada Sector
     this.backgroundImages = {};
     for (let i = 1; i <= 4; i++) {
@@ -108,6 +122,11 @@ export class GameEngine {
       if (e.code === 'KeyR' && this.state === GameState.PLAYING) {
         this.weaponManager.startReload();
       }
+
+      // Lanzamiento de granada táctica EMP con 'G'
+      if (e.code === 'KeyG' && this.state === GameState.PLAYING) {
+        this.throwEMPGrenade();
+      }
     });
 
     window.addEventListener('keyup', (e) => {
@@ -139,7 +158,12 @@ export class GameEngine {
     this.canvas.addEventListener('mousedown', (e) => {
       sound.ensureContext();
       if (e.button === 0) this.mouse.isDown = true;
-      if (e.button === 2) this.mouse.rightDown = true;
+      if (e.button === 2) {
+        this.mouse.rightDown = true;
+        if (this.state === GameState.PLAYING) {
+          this.throwEMPGrenade();
+        }
+      }
     });
 
     window.addEventListener('mouseup', (e) => {
@@ -278,6 +302,8 @@ export class GameEngine {
     this.map = new TacticalMap(this.currentLevelIndex);
     this.player.reset(true);
     this.enemyManager.loadSectorEnemies(this.currentLevelIndex);
+    this.resetCombo();
+    this.empGrenades = [];
 
     this.updateScoreHUD();
     this.updateSectorHUD();
@@ -348,6 +374,337 @@ export class GameEngine {
     if (el) {
       el.textContent = this.map ? this.map.sectorTitle : `SECTOR ${this.currentLevelIndex}`;
     }
+  }
+
+  // =========================================================================
+  // SISTEMA DE ADRENALINA Y MULTIPLICADOR DE COMBO
+  // =========================================================================
+
+  registerKill(basePoints, enemy) {
+    this.comboCount++;
+
+    let nextMultiplier = 1.0;
+    if (this.comboCount >= 15) {
+      nextMultiplier = 4.0; // Adrenalina máxima
+    } else if (this.comboCount >= 10) {
+      nextMultiplier = 3.0;
+    } else if (this.comboCount >= 7) {
+      nextMultiplier = 2.5;
+    } else if (this.comboCount >= 4) {
+      nextMultiplier = 2.0;
+    } else if (this.comboCount >= 2) {
+      nextMultiplier = 1.5;
+    }
+
+    if (nextMultiplier > this.comboMultiplier) {
+      sound.playComboUp(nextMultiplier);
+    }
+
+    this.comboMultiplier = nextMultiplier;
+    this.comboTimer = this.comboMaxDuration;
+
+    const finalPoints = Math.round(basePoints * this.comboMultiplier);
+    this.addScore(finalPoints);
+
+    if (enemy) {
+      const multText = this.comboMultiplier > 1.0 ? ` (x${this.comboMultiplier.toFixed(1)})` : '';
+      const color = this.comboMultiplier >= 3.0 ? '#ff0055' : (this.comboMultiplier >= 2.0 ? '#ffaa00' : '#00f0ff');
+      this.particles.addFloatingText(enemy.x + enemy.w / 2, enemy.y - 30, `+${finalPoints}${multText}`, color);
+    }
+
+    this.updateComboHUD();
+  }
+
+  resetCombo() {
+    this.comboCount = 0;
+    this.comboMultiplier = 1.0;
+    this.comboTimer = 0;
+    this.updateComboHUD();
+  }
+
+  updateCombo(dt) {
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) {
+        this.resetCombo();
+      } else {
+        const comboBar = document.getElementById('combo-bar');
+        if (comboBar) {
+          comboBar.style.width = `${(this.comboTimer / this.comboMaxDuration) * 100}%`;
+        }
+      }
+    }
+  }
+
+  updateComboHUD() {
+    const comboText = document.getElementById('combo-text');
+    const comboBar = document.getElementById('combo-bar');
+    if (comboText) {
+      if (this.comboMultiplier > 1.0) {
+        comboText.textContent = `COMBO x${this.comboMultiplier.toFixed(1)} [${this.comboCount}]`;
+        if (this.comboMultiplier >= 3.0) {
+          comboText.classList.add('tier-max');
+        } else {
+          comboText.classList.remove('tier-max');
+        }
+      } else {
+        comboText.textContent = 'COMBO x1.0';
+        comboText.classList.remove('tier-max');
+      }
+    }
+    if (comboBar) {
+      comboBar.style.width = this.comboTimer > 0 ? `${(this.comboTimer / this.comboMaxDuration) * 100}%` : '0%';
+    }
+  }
+
+  // =========================================================================
+  // ARMA SECUNDARIA: GRANADA DE PULSO EMP (ELECTROMAGNÉTICO)
+  // =========================================================================
+
+  throwEMPGrenade() {
+    if (!this.player || this.player.isDead) return;
+
+    if (!this.player.useGrenade()) {
+      this.particles.addFloatingText(this.player.x + this.player.w / 2, this.player.y - 20, '¡SIN GRANADAS EMP!', '#ff1a40');
+      return;
+    }
+
+    sound.playGrenadeLaunch();
+    const originX = this.player.x + this.player.w / 2;
+    const originY = this.player.y + this.player.h * 0.35;
+    const angle = this.player.aimAngle;
+    const launchSpeed = 660;
+
+    const vx = Math.cos(angle) * launchSpeed + this.player.vx * 0.25;
+    const vy = Math.sin(angle) * launchSpeed - 140;
+
+    this.empGrenades.push(new EMPGrenade(originX, originY, vx, vy));
+    this.particles.createHitSparks(originX, originY, angle + Math.PI, '#00f0ff', 4);
+  }
+
+  updateEMPGrenades(dt) {
+    for (let i = this.empGrenades.length - 1; i >= 0; i--) {
+      const g = this.empGrenades[i];
+      g.update(
+        dt,
+        this.map.platforms,
+        this.enemyManager.enemies,
+        (detonated) => this.detonateEMPGrenade(detonated)
+      );
+
+      if (g.isDetonated) {
+        this.empGrenades.splice(i, 1);
+      }
+    }
+  }
+
+  detonateEMPGrenade(grenade) {
+    sound.playEMPBlast();
+    this.particles.createEMPBlast(grenade.x, grenade.y, grenade.blastRadius);
+    this.applyCameraShake(14, 0.35);
+
+    // Drones se sobrecargan al instante; soldados pesados pierden escudo y quedan aturdidos
+    for (const enemy of this.enemyManager.enemies) {
+      if (enemy.isDead) continue;
+      const dist = Math.hypot((enemy.x + enemy.w / 2) - grenade.x, (enemy.y + enemy.h / 2) - grenade.y);
+
+      if (dist <= grenade.blastRadius) {
+        if (enemy.type === 'drone' || enemy.type === 'kamikaze') {
+          // Destrucción inmediata por cortocircuito de propulsión
+          this.particles.addFloatingText(enemy.x + enemy.w / 2, enemy.y - 20, '¡EMP SOBRECARGA!', '#00f0ff');
+          enemy.takeDamage(enemy.health + 100, this.particles, true);
+        } else {
+          // Desactivación de escudos y aturdimiento voltaico
+          enemy.takeDamage(grenade.damage, this.particles, true);
+        }
+      }
+    }
+  }
+
+  applyCameraShake(intensity = 12, duration = 0.3) {
+    this.shakeIntensity = intensity;
+    this.shakeDuration = duration;
+  }
+
+  // =========================================================================
+  // RADAR HOLOGRÁFICO TÁCTICO Y MINIMAPA MILITAR EN HUD
+  // =========================================================================
+
+  renderTacticalRadar(ctx) {
+    if (this.state !== GameState.PLAYING && this.state !== GameState.PAUSED) return;
+
+    const radarX = this.width - 90;
+    const radarY = 72;
+    const radius = 46;
+    const scanDistX = 1400; // Alcance horizontal de escaneo
+    const scanDistY = 700;  // Alcance vertical de escaneo
+
+    ctx.save();
+
+    // 1. Fondo del domo del radar
+    ctx.fillStyle = 'rgba(5, 12, 22, 0.88)';
+    ctx.beginPath();
+    ctx.arc(radarX, radarY, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Anillos concéntricos tácticos
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(radarX, radarY, radius * 0.35, 0, Math.PI * 2);
+    ctx.arc(radarX, radarY, radius * 0.7, 0, Math.PI * 2);
+    ctx.arc(radarX, radarY, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 3. Retícula de coordenadas cruzadas
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.2)';
+    ctx.beginPath();
+    ctx.moveTo(radarX - radius, radarY);
+    ctx.lineTo(radarX + radius, radarY);
+    ctx.moveTo(radarX, radarY - radius);
+    ctx.lineTo(radarX, radarY + radius);
+    ctx.stroke();
+
+    // 4. Haz giratorio del radar (Sweep line)
+    const sweepAngle = (Date.now() * 0.0035) % (Math.PI * 2);
+    const grad = ctx.createLinearGradient(
+      radarX, radarY,
+      radarX + Math.cos(sweepAngle) * radius,
+      radarY + Math.sin(sweepAngle) * radius
+    );
+    grad.addColorStop(0, 'rgba(0, 240, 255, 0.5)');
+    grad.addColorStop(1, 'rgba(0, 240, 255, 0)');
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(radarX, radarY);
+    ctx.arc(radarX, radarY, radius, sweepAngle - 0.5, sweepAngle);
+    ctx.closePath();
+    ctx.fill();
+
+    // Máscara circular para restringir los blips dentro del radar
+    ctx.beginPath();
+    ctx.arc(radarX, radarY, radius - 2, 0, Math.PI * 2);
+    ctx.clip();
+
+    // 5. Blips de Enemigos (Rojos) y Jefes (Carmesí Grande)
+    const enemies = this.enemyManager.enemies;
+    for (const enemy of enemies) {
+      if (enemy.isDead) continue;
+      const dx = (enemy.x + enemy.w / 2) - (this.player.x + this.player.w / 2);
+      const dy = (enemy.y + enemy.h / 2) - (this.player.y + this.player.h / 2);
+
+      if (Math.abs(dx) < scanDistX && Math.abs(dy) < scanDistY) {
+        const blipX = radarX + (dx / scanDistX) * (radius - 5);
+        const blipY = radarY + (dy / scanDistY) * (radius - 5);
+
+        if (enemy.isBoss) {
+          ctx.fillStyle = '#ff0055';
+          ctx.shadowColor = '#ff0055';
+          ctx.shadowBlur = 6;
+          ctx.fillRect(blipX - 3, blipY - 3, 6, 6);
+        } else {
+          ctx.fillStyle = '#ff1a40';
+          ctx.shadowColor = '#ff1a40';
+          ctx.shadowBlur = 4;
+          ctx.fillRect(blipX - 1.5, blipY - 1.5, 3, 3);
+        }
+      }
+    }
+
+    // 6. Blips de Suministros / Cajas de armas (Ámbar / Amarillo)
+    if (this.map && this.map.pickups) {
+      for (const pickup of this.map.pickups) {
+        if (pickup.collected) continue;
+        const dx = pickup.x - this.player.x;
+        const dy = pickup.y - this.player.y;
+        if (Math.abs(dx) < scanDistX && Math.abs(dy) < scanDistY) {
+          const blipX = radarX + (dx / scanDistX) * (radius - 5);
+          const blipY = radarY + (dy / scanDistY) * (radius - 5);
+          ctx.fillStyle = '#ffd200';
+          ctx.shadowColor = '#ffd200';
+          ctx.shadowBlur = 4;
+          ctx.fillRect(blipX - 1.5, blipY - 1.5, 3, 3);
+        }
+      }
+    }
+
+    // 7. Blip de Zona de Evacuación (Meta - Verde Neón)
+    if (this.map && this.map.extractionZone) {
+      const ez = this.map.extractionZone;
+      const dx = ez.x - this.player.x;
+      const dy = ez.y - this.player.y;
+      if (Math.abs(dx) < scanDistX && Math.abs(dy) < scanDistY) {
+        const blipX = radarX + (dx / scanDistX) * (radius - 5);
+        const blipY = radarY + (dy / scanDistY) * (radius - 5);
+        ctx.fillStyle = '#00ff77';
+        ctx.shadowColor = '#00ff77';
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(blipX, blipY, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 8. Jugador en el centro (Punto Cian con cuña de dirección)
+    ctx.fillStyle = '#00f0ff';
+    ctx.shadowColor = '#00f0ff';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(radarX, radarY, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Línea de dirección de apuntado
+    ctx.strokeStyle = '#00f0ff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(radarX, radarY);
+    ctx.lineTo(radarX + Math.cos(this.player.aimAngle) * 9, radarY + Math.sin(this.player.aimAngle) * 9);
+    ctx.stroke();
+
+    ctx.restore();
+
+    // 9. Marco exterior y etiquetas tácticas
+    ctx.save();
+    ctx.strokeStyle = '#00f0ff';
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = '#00f0ff';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(radarX, radarY, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#00f0ff';
+    ctx.font = 'bold 9px "Share Tech Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('RADAR 1400m', radarX, radarY - radius - 5);
+
+    // 10. Barra de Progreso del Sector (Distancia hacia evacuación)
+    const barW = 120;
+    const barH = 5;
+    const barX = radarX - barW / 2;
+    const barY = radarY + radius + 8;
+    const progress = Math.min(1, Math.max(0, this.player.x / (this.map.levelWidth || 7500)));
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.4)';
+    ctx.strokeRect(barX, barY, barW, barH);
+
+    ctx.fillStyle = '#00ff77';
+    ctx.fillRect(barX, barY, barW * progress, barH);
+
+    // Marcador del jugador en la barra
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = '#00f0ff';
+    ctx.shadowBlur = 6;
+    ctx.fillRect(barX + barW * progress - 1.5, barY - 2, 3, barH + 4);
+
+    ctx.font = '8px "Share Tech Mono", monospace';
+    ctx.fillStyle = '#8fa3b8';
+    ctx.fillText(`SECTOR: ${Math.round(progress * 100)}%`, radarX, barY + 14);
+
+    ctx.restore();
   }
 
   // =========================================================================
@@ -429,7 +786,8 @@ export class GameEngine {
       if (resData.success) {
         if (feedbackEl) {
           feedbackEl.className = 'feedback-msg success';
-          feedbackEl.textContent = '¡Registro encriptado y guardado exitosamente en el ranking!';
+          const rankText = resData.rank ? ` ¡Rango #${resData.rank} en el ranking global!` : '';
+          feedbackEl.textContent = `¡Registro guardado exitosamente en la base de datos!${rankText}`;
         }
       } else {
         if (feedbackEl) {
@@ -442,7 +800,7 @@ export class GameEngine {
       console.error('Error al enviar puntuación:', error);
       if (feedbackEl) {
         feedbackEl.className = 'feedback-msg error';
-        feedbackEl.textContent = 'Servidor Node.js no activo. Puntuación retenida en memoria local.';
+        feedbackEl.textContent = 'Servidor de base de datos no disponible.';
       }
       if (submitBtn) submitBtn.disabled = false;
     }
@@ -481,17 +839,23 @@ export class GameEngine {
     // 4. Actualización de Armas y Proyectiles
     this.weaponManager.update(dt, this.particles);
 
+    // 4b. Actualización de Granadas de Pulso EMP
+    this.updateEMPGrenades(dt);
+
+    // 4c. Temporizador de Adrenalina y Multiplicador de Combo
+    this.updateCombo(dt);
+
     // 5. Actualización del Mapa y Consumibles
     this.map.update(dt, this.player, this.weaponManager, this.particles);
 
-    // 6. Actualización de Enemigos con IA
+    // 6. Actualización de Enemigos con IA y Registro de Bajas de Combo
     this.enemyManager.update(
       dt,
       this.player,
       this.map.platforms,
       this.weaponManager.projectiles,
       this.particles,
-      (points) => this.addScore(points)
+      (points, enemy) => this.registerKill(points, enemy)
     );
 
     // 7. Colisiones de Proyectiles con el Mundo, Enemigos y Jugador
@@ -607,6 +971,14 @@ export class GameEngine {
     this.camera.x += (targetX - this.camera.x) * dt * 5.0;
     this.camera.y += (targetY - this.camera.y) * dt * 5.0;
 
+    // Vibración de pantalla (Camera Shake) táctica
+    if (this.shakeDuration > 0) {
+      this.shakeDuration -= dt;
+      this.camera.x += (Math.random() - 0.5) * this.shakeIntensity * 2;
+      this.camera.y += (Math.random() - 0.5) * this.shakeIntensity * 2;
+      if (this.shakeDuration <= 0) this.shakeIntensity = 0;
+    }
+
     // Límites de la cámara dentro del mapa
     this.camera.x = Math.max(0, Math.min(this.camera.x, this.map.width - this.width));
     this.camera.y = Math.max(0, Math.min(this.camera.y, this.map.height - this.height));
@@ -630,6 +1002,9 @@ export class GameEngine {
         this.player.y = 500;
         this.player.vx = 0;
         this.player.vy = 0;
+        this.player.addGrenades(2);
+        this.empGrenades = [];
+        this.resetCombo();
         this.enemyManager.loadSectorEnemies(this.currentLevelIndex);
         this.updateSectorHUD();
         sound.playExtraLife();
@@ -672,6 +1047,11 @@ export class GameEngine {
       // 3. Dibujado de proyectiles
       this.weaponManager.drawProjectiles(this.ctx);
 
+      // 3b. Dibujado de granadas de pulso EMP tácticas
+      for (const g of this.empGrenades) {
+        g.draw(this.ctx);
+      }
+
       // 4. Dibujado del comando jugador
       this.player.draw(this.ctx);
 
@@ -679,6 +1059,9 @@ export class GameEngine {
       this.particles.draw(this.ctx);
 
       this.ctx.restore();
+
+      // 6. Radar Holográfico Táctico y Barra de Progreso del Sector
+      this.renderTacticalRadar(this.ctx);
     }
 
     // Dibujado de retícula de puntería personalizada si estamos jugando
@@ -767,6 +1150,10 @@ export class GameEngine {
       } else if (offsetX > 0) {
         this.ctx.drawImage(bgImg, offsetX - bgW, 0, bgW, bgH);
       }
+
+      // Velo atmosférico sutil para separar el plano de fondo y aumentar la legibilidad de plataformas
+      this.ctx.fillStyle = 'rgba(5, 8, 14, 0.22)';
+      this.ctx.fillRect(0, 0, this.width, this.height);
     } else {
       // Fallback si la imagen aún carga
       const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);

@@ -42,6 +42,8 @@ export class Player {
     this.lives = 3;
     this.invulnerableTimer = 0;
     this.isDead = false;
+    this.grenades = 3;
+    this.maxGrenades = 5;
 
     // Animación procedural
     this.walkAnimTimer = 0;
@@ -61,9 +63,22 @@ export class Player {
 
     if (fullReset) {
       this.lives = 3;
+      this.grenades = 3;
     }
 
     this.updateHUD();
+  }
+
+  addGrenades(amount) {
+    this.grenades = Math.min(this.maxGrenades, this.grenades + amount);
+    this.updateHUD();
+  }
+
+  useGrenade() {
+    if (this.grenades <= 0) return false;
+    this.grenades--;
+    this.updateHUD();
+    return true;
   }
 
   handleInputs(keys, mouse, dt, particleSystem) {
@@ -239,6 +254,10 @@ export class Player {
     this.invulnerableTimer = 0.8;
     sound.playHit();
 
+    if (this.onDamageTaken) {
+      this.onDamageTaken();
+    }
+
     if (particleSystem) {
       particleSystem.createFleshHit(this.x + this.w / 2, this.y + this.h / 2, '#ff1a40', 10);
       particleSystem.addFloatingText(this.x + this.w / 2, this.y - 10, `-${amount}`, '#ff1a40');
@@ -307,6 +326,22 @@ export class Player {
         node.className = `life-node ${i < this.lives ? 'active' : ''}`;
         node.textContent = '▲';
         livesDisplay.appendChild(node);
+      }
+    }
+
+    // Granadas de pulso EMP en el HUD
+    const grenadeCount = document.getElementById('grenade-count');
+    if (grenadeCount) {
+      grenadeCount.textContent = `${this.grenades} / ${this.maxGrenades}`;
+    }
+    const grenadeIcons = document.getElementById('grenade-icons');
+    if (grenadeIcons) {
+      grenadeIcons.innerHTML = '';
+      for (let i = 0; i < this.maxGrenades; i++) {
+        const node = document.createElement('span');
+        node.className = `emp-node ${i < this.grenades ? 'active' : ''}`;
+        node.textContent = '⚡';
+        grenadeIcons.appendChild(node);
       }
     }
   }
