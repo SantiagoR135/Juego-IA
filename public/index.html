@@ -18,44 +18,43 @@
     <!-- Superposición HUD durante la partida -->
     <div id="hud-overlay" class="hud-screen hidden">
       <div class="hud-top">
-        <div class="hud-panel health-panel">
-          <div class="panel-label">HP // INTEGRIDAD</div>
+        <!-- VITALES: Integridad + Vidas unificados en un solo pod elegante -->
+        <div class="hud-panel vitals-panel">
+          <div class="vitals-header">
+            <span class="panel-label">INTEGRIDAD // VITALES</span>
+            <div id="lives-display" class="lives-icons" title="Vidas de Reemplazo">
+              <span class="life-node active">▲</span>
+              <span class="life-node active">▲</span>
+              <span class="life-node active">▲</span>
+            </div>
+          </div>
           <div class="bar-container">
             <div id="health-bar" class="health-fill" style="width: 100%;"></div>
           </div>
           <div id="health-text" class="bar-digits">100 / 100</div>
         </div>
 
-        <div class="hud-panel lives-panel">
-          <div class="panel-label">VIDAS REESTABLECIDAS</div>
-          <div id="lives-display" class="lives-icons">
-            <span class="life-node active">▲</span>
-            <span class="life-node active">▲</span>
-            <span class="life-node active">▲</span>
+        <!-- CENTRO: Sector + Puntuación + Combo Dinámico Flotante -->
+        <div class="hud-center-cluster">
+          <div class="hud-panel score-mission-panel">
+            <div id="level-text" class="sector-digits">NIVEL 1 - TRINCHERAS</div>
+            <div id="score-text" class="score-digits">000000</div>
+          </div>
+          <div id="combo-panel" class="combo-pill hidden">
+            <span id="combo-text" class="combo-badge-text">COMBO x1.5</span>
+            <div class="bar-container micro">
+              <div id="combo-bar" class="combo-fill" style="width: 100%;"></div>
+            </div>
           </div>
         </div>
 
-        <div class="hud-panel score-panel">
-          <div class="panel-label">PUNTAJE MILITAR</div>
-          <div id="score-text" class="score-digits">000000</div>
-        </div>
-
-        <div id="combo-panel" class="hud-panel combo-panel">
-          <div class="panel-label">ADRENALINA // COMBO</div>
-          <div id="combo-text" class="combo-digits">COMBO x1.0</div>
-          <div class="bar-container micro">
-            <div id="combo-bar" class="combo-fill" style="width: 0%;"></div>
-          </div>
-        </div>
-
-        <div class="hud-panel level-panel">
-          <div class="panel-label">MISIÓN / SECTOR</div>
-          <div id="level-text" class="sector-digits">NIVEL 1 - TRINCHERAS</div>
-        </div>
+        <!-- MARGEN DERECHO: Reservado para el Radar Táctico de Canvas -->
+        <div class="radar-hud-anchor"></div>
       </div>
 
       <div class="hud-bottom">
-        <div class="hud-panel weapon-panel">
+        <!-- ARSENAL UNIFICADO: Arma Principal + Recarga + Slots + Granadas EMP -->
+        <div class="hud-panel arsenal-panel">
           <div class="weapon-header">
             <span id="weapon-name" class="weapon-title">PISTOLA TÁCTICA</span>
             <span id="ammo-status" class="ammo-digits">∞ / ∞</span>
@@ -63,22 +62,21 @@
           <div class="bar-container mini">
             <div id="reload-bar" class="reload-fill" style="width: 0%;"></div>
           </div>
-          <div id="weapon-slots" class="weapon-slots-grid">
-            <!-- Ranuras 1 a 5 generadas por JS -->
-          </div>
-        </div>
-
-        <div class="hud-panel grenade-panel">
-          <div class="weapon-header">
-            <span class="weapon-title">[G / R-CLICK] PULSO EMP</span>
-            <span id="grenade-count" class="ammo-digits">3 / 5</span>
-          </div>
-          <div id="grenade-icons" class="grenade-icons-row">
-            <span class="emp-node active">⚡</span>
-            <span class="emp-node active">⚡</span>
-            <span class="emp-node active">⚡</span>
-            <span class="emp-node">⚡</span>
-            <span class="emp-node">⚡</span>
+          <div class="arsenal-sub-row">
+            <div id="weapon-slots" class="weapon-slots-grid">
+              <!-- Ranuras 1 a 5 generadas por JS -->
+            </div>
+            <div class="grenade-cluster" title="Granada de Pulso EMP (Tecla G o Clic Derecho)">
+              <span class="emp-tag">[G] EMP:</span>
+              <span id="grenade-count" class="emp-digits">3 / 5</span>
+              <div id="grenade-icons" class="grenade-icons-row">
+                <span class="emp-node active">⚡</span>
+                <span class="emp-node active">⚡</span>
+                <span class="emp-node active">⚡</span>
+                <span class="emp-node">⚡</span>
+                <span class="emp-node">⚡</span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -100,13 +98,13 @@
 
     <!-- Menú Principal -->
     <div id="menu-screen" class="ui-screen active">
-      <div class="ui-modal terminal-frame">
+      <div class="ui-modal terminal-frame welcome-frame">
         <div class="scanline"></div>
         <div class="terminal-header">
           <span class="badge">SEC-SYS v2.4</span>
           <span class="status-dot"></span> EN LÍNEA
         </div>
-        <h1 class="game-title">CYBER<span class="accent-cyan">COMMANDO</span></h1>
+        <h1 class="game-title">CYBER <span class="accent-cyan">COMMANDO</span></h1>
         <p class="game-subtitle">OPERACIÓN: PROTOCOLO ASALTO NEÓN</p>
         
         <div class="menu-actions">
@@ -116,7 +114,7 @@
           <button id="btn-credits" class="btn-tech">ℹ CRÉDITOS</button>
         </div>
         <div class="terminal-footer">
-          DESARROLLADO CON NODE.JS + CANVAS HTML5 + WEB AUDIO SINTÉTICO
+          DESARROLLADO CON NODE.JS + CANVAS HTML5 + BASE DE DATOS SQLITE REAL
         </div>
       </div>
     </div>
