@@ -72,15 +72,11 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
-  background: linear-gradient(
-    rgba(18, 16, 16, 0) 50%, 
-    rgba(0, 0, 0, 0.25) 50%
-  ), linear-gradient(
-    90deg,
-    rgba(255, 0, 0, 0.03),
-    rgba(0, 255, 0, 0.01),
-    rgba(0, 0, 255, 0.03)
-  );
+  background: linear-gradient(rgba(18, 16, 16, 0) 50%,
+      rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg,
+      rgba(255, 0, 0, 0.03),
+      rgba(0, 255, 0, 0.01),
+      rgba(0, 0, 255, 0.03));
   background-size: 100% 4px, 6px 100%;
   pointer-events: none;
   z-index: 50;
@@ -127,12 +123,10 @@ body {
   max-width: 92vw;
   text-align: center;
   box-sizing: border-box;
-  clip-path: polygon(
-    0 15px, 15px 0, 
-    calc(100% - 15px) 0, 100% 15px, 
-    100% calc(100% - 15px), calc(100% - 15px) 100%, 
-    15px 100%, 0 calc(100% - 15px)
-  );
+  clip-path: polygon(0 15px, 15px 0,
+      calc(100% - 15px) 0, 100% 15px,
+      100% calc(100% - 15px), calc(100% - 15px) 100%,
+      15px 100%, 0 calc(100% - 15px));
 }
 
 .terminal-frame.large {
@@ -180,7 +174,8 @@ body {
   font-size: 34px;
   font-weight: 900;
   letter-spacing: 3px;
-  margin-right: -3px; /* Centrado óptico exacto eliminando cola de letter-spacing */
+  margin-right: -3px;
+  /* Centrado óptico exacto eliminando cola de letter-spacing */
   color: #fff;
   text-shadow: 0 0 20px rgba(255, 255, 255, 0.6);
   margin-bottom: 6px;
@@ -200,7 +195,8 @@ body {
   font-size: 13px;
   color: var(--orange-neon);
   letter-spacing: 2px;
-  margin-right: -2px; /* Centrado óptico exacto */
+  margin-right: -2px;
+  /* Centrado óptico exacto */
   margin-bottom: 25px;
   text-align: center;
   white-space: nowrap;
@@ -484,8 +480,13 @@ body {
 }
 
 @keyframes pulseCombo {
-  0% { transform: scale(1); }
-  100% { transform: scale(1.08); }
+  0% {
+    transform: scale(1);
+  }
+
+  100% {
+    transform: scale(1.08);
+  }
 }
 
 /* Espacio reservado para el Radar Táctico de Canvas en la esquina derecha */
@@ -604,9 +605,6 @@ body {
 .emp-node.active {
   color: var(--cyan-neon);
   text-shadow: 0 0 6px var(--cyan-neon);
-}
-  color: #fff;
-  box-shadow: 0 0 8px var(--cyan-glow);
 }
 
 .weapon-slot.locked {

@@ -437,10 +437,13 @@ export class GameEngine {
   }
 
   updateComboHUD() {
+    const comboPanel = document.getElementById('combo-panel');
     const comboText = document.getElementById('combo-text');
     const comboBar = document.getElementById('combo-bar');
-    if (comboText) {
+
+    if (comboText && comboPanel) {
       if (this.comboMultiplier > 1.0) {
+        comboPanel.classList.remove('hidden');
         comboText.textContent = `COMBO x${this.comboMultiplier.toFixed(1)} [${this.comboCount}]`;
         if (this.comboMultiplier >= 3.0) {
           comboText.classList.add('tier-max');
@@ -448,6 +451,7 @@ export class GameEngine {
           comboText.classList.remove('tier-max');
         }
       } else {
+        comboPanel.classList.add('hidden');
         comboText.textContent = 'COMBO x1.0';
         comboText.classList.remove('tier-max');
       }
@@ -1069,8 +1073,8 @@ export class GameEngine {
       this.renderCrosshair();
     }
 
-    // Diagnósticos del motor (FPS, Estado)
-    this.renderEngineDiagnostics();
+    // Diagnósticos del motor — desactivados para limpiar el HUD
+    // this.renderEngineDiagnostics();
   }
 
   initWeatherParticles() {
